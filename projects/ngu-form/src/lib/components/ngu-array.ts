@@ -28,6 +28,7 @@ import type { ArrayColumn, ArrayRow } from './ngu-array-table';
 import { NguGroup } from './ngu-group';
 import { NguSection } from './ngu-section';
 import { extendLook, injectOuterLook, NGU_LOOK, slotClass } from '../look';
+import { zoomOf } from '../zoom';
 
 let nextArrayId = 0;
 let nextRowId = 0;
@@ -815,7 +816,8 @@ export class NguArray {
         if (rows.length >= 2) {
           const first = rows[0].getBoundingClientRect();
           const last = rows[rows.length - 1].getBoundingClientRect();
-          const average = (last.bottom - first.top) / rows.length;
+          // Viewport pixels, turned into the CSS pixels of the spacers and of scrollTop.
+          const average = (last.bottom - first.top) / rows.length / zoomOf(el);
           if (average > 0 && Math.abs(average - untracked(this.rowHeight)) > 2) {
             this.rowHeight.set(average);
           }

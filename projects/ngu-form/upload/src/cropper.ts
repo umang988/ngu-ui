@@ -10,6 +10,7 @@ import {
 import { injectNguLook, type NguI18n } from 'ngu-form';
 import { renderImage } from './image';
 import type { NguImageOptions } from './types';
+import { zoomOf } from './zoom';
 
 let nextId = 0;
 
@@ -305,7 +306,8 @@ export class NguImageCropper {
     }
     const aspect = this.options.aspect && this.options.aspect > 0 ? this.options.aspect : w / h;
     const maxW = frame.clientWidth || 320;
-    const maxH = Math.max(160, Math.min(window.innerHeight * 0.5, 480));
+    // Half the window, in the frame's CSS pixels.
+    const maxH = Math.max(160, Math.min((window.innerHeight * 0.5) / zoomOf(frame), 480));
     let W = maxW;
     let H = W / aspect;
     if (H > maxH) {
@@ -326,8 +328,11 @@ export class NguImageCropper {
     }
     const l = this.layout();
     const s = this.stage();
-    const dx = event.clientX - this.drag.x;
-    const dy = event.clientY - this.drag.y;
+    // Pointer moves are viewport pixels; the image is laid out in CSS pixels, so under CSS zoom
+    // it would trail the pointer.
+    const zoom = zoomOf(event.currentTarget as Element);
+    const dx = (event.clientX - this.drag.x) / zoom;
+    const dy = (event.clientY - this.drag.y) / zoom;
     this.drag = { ...this.drag, x: event.clientX, y: event.clientY };
     if (l.width > s.w) {
       this.x.set(clamp(this.x() - dx / (l.width - s.w)));

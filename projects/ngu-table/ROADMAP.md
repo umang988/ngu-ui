@@ -25,7 +25,13 @@ release to a stable 1.0.
 - [x] Server-side rendering with the first page in the HTML; docs site with axe in both themes.
 - [x] Virtual scrolling, in hand and from the server (shipped ahead of Phase 3).
 
-## Phase 1 · v0.2 Selection and bulk actions
+## Shipped in v0.2
+
+- [x] The rows-per-page picker is an ngu-dropdown, so its list follows the theme and dark mode
+      (it was a native select, drawn by the operating system).
+- [x] The filter panel and measured virtual row heights stay right under CSS `zoom`.
+
+## Phase 1 · v0.3 Selection and bulk actions
 
 - [ ] **Checkbox column** (M). `selectable` adds a first column of checkboxes and a header
       checkbox for the page; `[(selection)]` holds row keys (by `rowKey`), so a selection
@@ -41,7 +47,7 @@ release to a stable 1.0.
 
 **Done when** a list can select across pages, select all matching, and run a bulk delete.
 
-## Phase 2 · v0.3 Column control
+## Phase 2 · v0.4 Column control
 
 - [ ] **Column chooser** (M). A toolbar menu to show and hide columns, keeping `hidden` as the
       default.
@@ -56,7 +62,7 @@ release to a stable 1.0.
 
 **Done when** a wide table can be arranged by mouse or keyboard and comes back the same.
 
-## Phase 3 · v0.4 Expanding rows and large lists
+## Phase 3 · v0.5 Expanding rows and large lists
 
 - [ ] **Detail rows** (M). `<ng-template nguTableDetail let-row>` under a row, opened by a
       toggle column; one or many open at a time; `aria-expanded` on the toggle.
@@ -70,7 +76,7 @@ release to a stable 1.0.
 
 **Done when** a 50,000-row list scrolls smoothly in both client and fetch mode.
 
-## Phase 4 · v0.5 Inline editing
+## Phase 4 · v0.6 Inline editing
 
 - [ ] **Cell editors** (L). Edit a cell in place by type: text, number, date, select, and an
       ngu-dropdown for lookups.

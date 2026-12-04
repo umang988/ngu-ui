@@ -186,7 +186,7 @@ describe('placeFilterPanel', () => {
   const trigger = { top: 100, bottom: 140, right: 900 };
 
   it('opens below, right-aligned to the trigger', () => {
-    const pos = placeFilterPanel(trigger, 1200, 800);
+    const pos = placeFilterPanel(trigger, 1200, 800, 1);
 
     expect(pos.top).toBe(148);
     expect(pos.bottom).toBe(null);
@@ -196,7 +196,7 @@ describe('placeFilterPanel', () => {
 
   it('flips above when the room below runs out', () => {
     // 60px below the trigger, 700 above it.
-    const pos = placeFilterPanel({ top: 700, bottom: 740, right: 900 }, 1200, 800);
+    const pos = placeFilterPanel({ top: 700, bottom: 740, right: 900 }, 1200, 800, 1);
 
     expect(pos.top).toBe(null);
     expect(pos.bottom).toBe(108); // 800 - 700 + 8
@@ -204,10 +204,49 @@ describe('placeFilterPanel', () => {
   });
 
   it('stays inside the right edge', () => {
-    expect(placeFilterPanel({ ...trigger, right: 1195 }, 1200, 800).left).toBe(872);
+    expect(placeFilterPanel({ ...trigger, right: 1195 }, 1200, 800, 1).left).toBe(872);
   });
 
   it('stays inside the left edge on a viewport narrower than the panel', () => {
-    expect(placeFilterPanel({ ...trigger, right: 280 }, 300, 800).left).toBe(8);
+    expect(placeFilterPanel({ ...trigger, right: 280 }, 300, 800, 1).left).toBe(8);
+  });
+
+  // An 1800 × 900 viewport; under `zoom: 0.9` that is 2000 × 1000 of the panel's CSS pixels.
+  describe.each([1, 0.9])('at zoom %s', (zoom) => {
+    it('sits flush under a trigger near the top-left', () => {
+      const near = { top: 90, bottom: 126, right: 450 };
+      const pos = placeFilterPanel(near, 1800, 900, zoom);
+
+      expect(pos.top).toBe(near.bottom / zoom + 8);
+      expect(pos.left).toBe(near.right / zoom - 320);
+      expect(pos.maxHeight).toBe(900 / zoom - near.bottom / zoom - 16);
+    });
+
+    it('flips above a trigger near the bottom-right, flush with it', () => {
+      const near = { top: 810, bottom: 846, right: 1782 };
+      const pos = placeFilterPanel(near, 1800, 900, zoom);
+
+      expect(pos.top).toBe(null);
+      expect(pos.bottom).toBe(900 / zoom - near.top / zoom + 8);
+      expect(pos.left).toBe(near.right / zoom - 320);
+      expect(pos.maxHeight).toBe(near.top / zoom - 16);
+    });
+  });
+
+  it('gives the panel’s own CSS pixels under zoom 0.9', () => {
+    // 90, 126 and 450 in viewport pixels are 100, 140 and 500 in CSS pixels.
+    expect(placeFilterPanel({ top: 90, bottom: 126, right: 450 }, 1800, 900, 0.9)).toEqual({
+      left: 180,
+      top: 148,
+      bottom: null,
+      maxHeight: 844,
+    });
+    // 810 and 1782 are 900 and 1980; the bottom edge is 1000 - 900 + 8 above the viewport's.
+    expect(placeFilterPanel({ top: 810, bottom: 846, right: 1782 }, 1800, 900, 0.9)).toEqual({
+      left: 1660,
+      top: null,
+      bottom: 108,
+      maxHeight: 884,
+    });
   });
 });

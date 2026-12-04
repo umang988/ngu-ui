@@ -215,6 +215,23 @@ describe('responsive columns', () => {
     expect(root.style.getPropertyValue('--ngu-cols')).toBe('1');
     expect(fieldA.style.gridColumn).toBe('');
   });
+
+  it('reads the first width in CSS pixels under CSS zoom, like the breakpoints', async () => {
+    // What `html { zoom: 0.9 }` reports: a form 720 CSS pixels wide measures 648 viewport pixels.
+    Object.defineProperty(HTMLElement.prototype, 'currentCSSZoom', { get: () => 0.9, configurable: true });
+    const measure = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 648 } as DOMRect);
+    try {
+      const { fixture, el } = render(Host);
+      await fixture.whenStable();
+      const address = el.querySelector<HTMLElement>('ngu-group ngu-group')!;
+
+      // 720 is the md breakpoint, where the address takes two columns.
+      expect(address.style.getPropertyValue('--ngu-cols')).toBe('2');
+    } finally {
+      measure.mockRestore();
+      delete (HTMLElement.prototype as { currentCSSZoom?: number }).currentCSSZoom;
+    }
+  });
 });
 
 describe('change hooks', () => {

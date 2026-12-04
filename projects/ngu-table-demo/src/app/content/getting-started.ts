@@ -82,8 +82,10 @@ export const PAGES: Record<string, DocPage> = {
       {
         id: 'download',
         title: 'Download',
-        text: ['ngu-table has no runtime dependencies besides Angular.'],
-        code: [{ code: 'npm install ngu-table', lang: 'bash' }],
+        text: [
+          'ngu-table needs Angular and ngu-dropdown, which draws the rows-per-page picker. npm 7 and later install it with the table; other package managers may need it named.',
+        ],
+        code: [{ code: 'npm install ngu-table ngu-dropdown', lang: 'bash' }],
       },
       {
         id: 'requirements',
@@ -93,6 +95,7 @@ export const PAGES: Record<string, DocPage> = {
           columns: ['Package', 'Version'],
           rows: [
             ['`@angular/core`, `@angular/common`', '22.2 or newer'],
+            ['`ngu-dropdown`', '0.1.3 or newer, which needs `@angular/forms`'],
             ['RxJS', 'Optional: `fetchFn` may return a Promise instead'],
           ],
         },
@@ -178,7 +181,7 @@ export const appConfig: ApplicationConfig = {
         id: 'family',
         title: 'With ngu-form and ngu-dropdown',
         text: [
-          "ngu-table reads the same `--ngu-*` CSS variables as [ngu-form](https://ngu-form.netlify.app) and [ngu-dropdown](https://ngu-dropdown.netlify.app), so one theme styles all three, and its `NguTableQuery` has the same fields as ngu-dropdown's, so one service method can feed a table and a picker. Each package works without the others.",
+          "ngu-table reads the same `--ngu-*` CSS variables as [ngu-form](https://ngu-form.netlify.app) and [ngu-dropdown](https://ngu-dropdown.netlify.app), so one theme styles all three, and its `NguTableQuery` has the same fields as ngu-dropdown's, so one service method can feed a table and a picker. The table uses ngu-dropdown for its rows-per-page picker; ngu-form and ngu-dropdown work without the table.",
         ],
       },
     ],

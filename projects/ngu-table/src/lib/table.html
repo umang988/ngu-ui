@@ -475,17 +475,22 @@
       <div class="ngu-tbl-footer">
         <div class="ngu-tbl-footer-grid">
           @if (showPageSize() && p.paged) {
-            <select
+            <!-- An ngu-dropdown rather than a native select, whose list the operating system
+                 draws without the theme. Its panel sits in the top layer, out of the surface's
+                 clip. -->
+            <ngu-dropdown
               class="ngu-tbl-page-size"
-              [attr.aria-label]="messages().rowsPerPage"
-              (change)="onPageSize($event)"
-            >
-              @for (size of pageSizeChoices(); track size) {
-                <option [value]="size" [selected]="size === pageSize()">
-                  {{ messages().pageSize(size) }}
-                </option>
-              }
-            </select>
+              size="sm"
+              [style.--ngu-tbl-page-size-chars]="pageSizeChars()"
+              [options]="pageSizeChoices()"
+              [optionLabel]="pageSizeLabel"
+              [value]="pageSize()"
+              (valueChange)="onPageSize($event)"
+              [ariaLabel]="messages().rowsPerPage"
+              [clearable]="false"
+              [showSearch]="false"
+              [showCount]="false"
+            />
           }
 
           @if (virtual() && failed() && total()) {

@@ -97,6 +97,13 @@ export function driver(fixture: ComponentFixture<unknown>) {
         (b) => b.getAttribute('aria-label') === label || b.textContent!.trim() === label,
       )!,
     currentPage: () => el.querySelector('.ngu-tbl-page--current')?.textContent!.trim(),
+    /** The rows-per-page picker's field, an ngu-dropdown trigger. */
+    pageSizePicker: () =>
+      el.querySelector<HTMLButtonElement>('.ngu-tbl-page-size .ngu-dd-trigger')!,
+    /** The picker's options, while its list is open. */
+    pageSizeOptions: () => [
+      ...el.querySelectorAll<HTMLElement>('.ngu-tbl-page-size [role="option"]'),
+    ],
     skeletons: () => el.querySelectorAll('.ngu-tbl-placeholder').length,
     notice: () => el.querySelector<HTMLElement>('.ngu-tbl-notice'),
     button: (text: string) =>

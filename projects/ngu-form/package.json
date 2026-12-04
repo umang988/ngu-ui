@@ -1,6 +1,6 @@
 {
   "name": "ngu-form",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Define Angular forms in TypeScript. A typed, model-shaped definition rendered on top of Angular Signal Forms.",
   "keywords": [
     "angular",

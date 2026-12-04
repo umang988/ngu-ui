@@ -24,6 +24,7 @@ import {
 import { type ControlValueAccessor, NG_VALUE_ACCESSOR, NgControl } from '@angular/forms';
 import { NGU_DROPDOWN_CONFIG } from './config';
 import { hasPath, resolvePath } from './path';
+import { placePanel, type PanelBox } from './placement';
 import { NguDropdownOption, NguDropdownSelection } from './templates';
 import type {
   NguAsync,
@@ -36,6 +37,7 @@ import type {
   NguSubscribable,
 } from './types';
 import { furthestPages, pageSpan, virtualWindow } from './virtual';
+import { zoomOf } from './zoom';
 
 /** Worked out from the bindings: `[fetchFn]` means server mode, otherwise `[options]`. */
 export type NguDropdownSource = 'fetch' | 'client';
@@ -53,30 +55,11 @@ interface RenderOption<T> {
   context: NguDropdownOptionContext<T> | null;
 }
 
-/**
- * Exactly one of `top`/`bottom` is set. Above the field the panel is anchored by its bottom
- * edge, so a short list sits on the field instead of hanging a `maxHeight` above it.
- */
-interface PanelBox {
-  left: number;
-  top: number | null;
-  bottom: number | null;
-  width: number;
-  maxHeight: number;
-}
-
 /** Rows drawn above and below the visible window, so a fast scroll shows no gap. */
 const OVERSCAN = 4;
 
 /** Pages kept in memory: 600 rows at the default size, however far someone scrolls. */
 const MAX_CACHED_PAGES = 12;
-
-/** Gap between field and panel, and the margin the panel keeps from the viewport edge. */
-const PANEL_GAP = 4;
-const VIEWPORT_MARGIN = 8;
-
-/** Below this the panel would show two rows, so it flips above the field instead. */
-const MIN_PANEL_HEIGHT = 160;
 
 /** How long typed characters build one type-ahead search when the search box is hidden. */
 const TYPE_AHEAD_MS = 500;
@@ -452,16 +435,15 @@ export class NguDropdown<T = any> implements ControlValueAccessor, DoCheck {
 
   private readonly scrollTop = signal(0);
   private readonly viewportHeight = signal(0);
+  /** Where the panel sits; `above` also picks the side its entrance comes from. */
   protected readonly panelBox = signal<PanelBox>({
     left: 0,
     top: 0,
     bottom: null,
     width: 0,
     maxHeight: 0,
+    above: false,
   });
-
-  /** Panel placed above the field, so its entrance comes from below. */
-  protected readonly above = signal(false);
 
   /** Set by `setDisabledState`; either it or the input disables. */
   private readonly formDisabled = signal(false);
@@ -1311,42 +1293,23 @@ export class NguDropdown<T = any> implements ControlValueAccessor, DoCheck {
     const win = this.doc.defaultView;
     if (!field || !win) return;
 
-    const rect = field.getBoundingClientRect();
-    const below = win.innerHeight - rect.bottom - PANEL_GAP - VIEWPORT_MARGIN;
-    const above = rect.top - PANEL_GAP - VIEWPORT_MARGIN;
-
-    // As wide as the field unless asked for more, never wider than the viewport, and slid
-    // back inside it near an edge. Right-to-left pages align the right edges.
-    const width = Math.min(
-      Math.max(rect.width, this.panelMinWidth()),
-      this.panelMaxWidth() || Number.POSITIVE_INFINITY,
-      win.innerWidth - VIEWPORT_MARGIN * 2,
+    // The panel's own zoom, which its `left` and `top` are scaled by. Before it exists, the
+    // host's: the panel is drawn inside it.
+    const zoom = zoomOf(this.panelEl()?.nativeElement ?? this.host);
+    this.panelBox.set(
+      placePanel(
+        field.getBoundingClientRect(),
+        win.innerWidth,
+        win.innerHeight,
+        {
+          minWidth: this.panelMinWidth(),
+          maxWidth: this.panelMaxWidth(),
+          maxHeight: this.panelMaxHeight(),
+          rtl: win.getComputedStyle(field).direction === 'rtl',
+        },
+        zoom,
+      ),
     );
-    const rtl = win.getComputedStyle(field).direction === 'rtl';
-    const left = Math.max(
-      VIEWPORT_MARGIN,
-      Math.min(rtl ? rect.right - width : rect.left, win.innerWidth - VIEWPORT_MARGIN - width),
-    );
-
-    // Flip only when below is too short, above is taller, and above is worth having: a
-    // panel that changes sides while the page scrolls is worse than a short one.
-    const wanted = Math.min(this.panelMaxHeight(), MIN_PANEL_HEIGHT);
-    const flip = below < wanted && above > below && above >= wanted;
-
-    // Below, the panel may overrun the viewport by its floor rather than show two rows;
-    // above, the room is a hard ceiling.
-    const maxHeight = flip
-      ? Math.min(this.panelMaxHeight(), above)
-      : Math.max(MIN_PANEL_HEIGHT, Math.min(this.panelMaxHeight(), below));
-
-    this.above.set(flip);
-    this.panelBox.set({
-      left: Math.round(left),
-      top: flip ? null : Math.round(rect.bottom + PANEL_GAP),
-      bottom: flip ? Math.round(win.innerHeight - rect.top + PANEL_GAP) : null,
-      width: Math.round(width),
-      maxHeight: Math.round(maxHeight),
-    });
   }
 
   /** Without the popover API the panel still shows where `position: fixed` puts it. */

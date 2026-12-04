@@ -777,7 +777,7 @@ readonly user = httpResource<Profile>(() => `/api/profile/${this.id()}`);
 
 readonly profile = defineForm<Profile>(EMPTY, spec, {
   load: this.user,                     // placeholders until the record arrives
-  draft: { key: `profile:${this.id()}` }, // unsent edits survive a reload
+  draft: { key: () => `profile:${this.id()}` }, // unsent edits survive a reload
   history: true,                       // undo and redo
 });
 ```
@@ -790,10 +790,13 @@ readonly profile = defineForm<Profile>(EMPTY, spec, {
 - **`draft`** saves after a pause in typing (`debounce`, default 800 ms) and when the tab is
   hidden, to `localStorage` by default. Use `storage: "session"`, `nguIndexedDbDrafts()`, or
   your own `{ load, save, remove }` (promises allowed) for a server. A restored draft shows a
-  notice with a Discard button. A successful submit, `reset()` or `def.draft.discard()`
-  removes it. Password fields are never stored; set `persist: false` on any other field to
-  keep it out. Dates survive the round trip, and a draft from an older form version is
-  fitted to the current shape.
+  notice with a Discard button (`notice: false` leaves that to your app). A successful
+  submit, `reset()` or `def.draft.discard()` removes it. `key` may be a function, read as a
+  signal, for an id that arrives later; while it returns `null` there is no draft. For your
+  own leave guard, `def.draft.flush()` writes the pending save at once and
+  `def.draft.forget()` drops the draft but keeps the values. Password fields are never
+  stored; set `persist: false` on any other field to keep it out. Dates survive the round
+  trip, and a draft from an older form version is fitted to the current shape.
 - **`history`** records changes; typing in one field is one step until a pause. Use
   `def.history.undo()`, `redo()`, `canUndo()` and `canRedo()` for buttons. Inside the form,
   Ctrl+Z / ⌘Z undoes and Ctrl+Shift+Z / ⌘⇧Z / Ctrl+Y redoes; when there is nothing to undo the

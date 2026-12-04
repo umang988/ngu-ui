@@ -67,7 +67,7 @@
   <div
     #panel
     class="ngu-dd-panel"
-    [class.ngu-dd-panel--above]="above()"
+    [class.ngu-dd-panel--above]="panelBox().above"
     [class.ngu-dd-panel--scroll-x]="optionOverflow() === 'scroll'"
     popover="manual"
     [style.left.px]="panelBox().left"

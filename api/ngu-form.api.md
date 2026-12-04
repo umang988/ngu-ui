@@ -182,9 +182,10 @@ export declare function defaultMessage(error: ValidationError, def: LeafDef): st
 export declare function defineForm<TModel extends object, TPayload = TModel>(modelOrInitial: WritableSignal<TModel> | TModel, spec: NoInfer<FormSpec<TModel>>, options?: FormDefOptions<TModel, TPayload>): FormDef<TModel, TPayload>;
 
 export interface DraftOptions {
-    key: string;
+    key: string | (() => string | null);
     storage?: "local" | "session" | DraftStorage;
     debounce?: number;
+    notice?: boolean;
 }
 
 export interface DraftStorage {
@@ -382,6 +383,8 @@ export interface FormDraft {
     readonly restoredAt: Signal<Date | undefined>;
     readonly savedAt: Signal<Date | undefined>;
     discard(): void;
+    flush(): void;
+    forget(): void;
 }
 
 export interface FormHistory {

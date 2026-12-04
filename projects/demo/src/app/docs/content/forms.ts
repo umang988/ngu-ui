@@ -752,6 +752,87 @@ edit(record: Profile) {
         },
       },
       {
+        id: 'own-store',
+        title: 'Using your own draft store',
+        text: [
+          'An app that already keeps drafts, with its own storage, a drafts tray and a leave guard, can run ngu-form\'s drafts through them. `storage` takes any `DraftStorage`: `load`, `save` and `remove`, each of which may return a Promise. `key` may be a function, read as a signal, so it can wait for a record id from a route input or for the signed-in user; while it returns `null` the form has no draft and storage is never touched. When the key changes to another record, the form starts over with the new key, and the old draft stays where it is.',
+          'Your guard then decides: `draft.flush()` writes the pending save at once, for "Keep as draft" (the save otherwise waits out its 800 ms pause), and `draft.forget()` drops the draft and keeps the values, for "Discard" on the way out, with no revert to flicker. `draft.discard()` drops it and goes back to the saved value, for a form that stays on screen. `notice: false` leaves the "draft restored" message to your tray; `draft.restoredAt` says when the draft was saved.',
+        ],
+        code: [
+          {
+            filename: 'order-edit.ts',
+            code: `import { Component, inject, input } from '@angular/core';
+import { httpResource } from '@angular/common/http';
+import { defineForm, NguForm, type DraftStorage } from 'ngu-form';
+import { Auth } from './auth';
+import { Drafts } from './drafts';
+import { Orders } from './orders';
+
+interface Order {
+  customer: string;
+  notes: string;
+}
+
+@Component({
+  selector: 'app-order-edit',
+  imports: [NguForm],
+  template: \`<ngu-form [form]="form" [action]="save" />\`,
+})
+export class OrderEdit {
+  /** The record id, from the route (withComponentInputBinding). */
+  readonly id = input<string>();
+  private readonly user = inject(Auth).userId; // Signal<string | null>
+  private readonly drafts = inject(Drafts); // the app's own draft store
+  private readonly orders = inject(Orders);
+
+  /** The app's store behind ngu-form's drafts. Promises are fine. */
+  private readonly storage: DraftStorage = {
+    load: (key) => this.drafts.get(key),
+    save: (key, value) => this.drafts.put(key, value),
+    remove: (key) => this.drafts.delete(key),
+  };
+
+  readonly form = defineForm<Order>(
+    { customer: '', notes: '' },
+    { customer: 'Customer', notes: { label: 'Notes', type: 'textarea' } },
+    {
+      load: httpResource<Order>(() => (this.id() ? \`/api/orders/\${this.id()}\` : undefined)),
+      draft: {
+        storage: this.storage,
+        // No draft until both are known; then one per user and record.
+        key: () => (this.user() && this.id() ? \`\${this.user()}:/orders/\${this.id()}\` : null),
+        notice: false, // the app's drafts tray says it
+      },
+    },
+  );
+
+  readonly save = (order: Order) => this.orders.update(this.id()!, order);
+}`,
+          },
+          {
+            filename: 'leave.guard.ts',
+            code: `import { inject } from '@angular/core';
+import type { CanDeactivateFn } from '@angular/router';
+import { hasUnsavedChanges } from 'ngu-form';
+import { LeaveDialog } from './leave-dialog';
+import type { OrderEdit } from './order-edit';
+
+export const leaveGuard: CanDeactivateFn<OrderEdit> = async (page) => {
+  if (!hasUnsavedChanges(page.form)) return true;
+
+  const choice = await inject(LeaveDialog).ask(); // 'keep' | 'discard' | 'stay'
+  if (choice === 'keep') page.form.draft.flush();
+  if (choice === 'discard') page.form.draft.forget();
+  return choice !== 'stay';
+};`,
+          },
+        ],
+        after: [
+          'With a `load`, the draft waits for the data and is laid over the loaded record: the fields the draft holds win, and the rest keep the server\'s values. A key that first appears after the data arrived restores over it the same way.',
+          'A draft holds values, not the rows a dropdown showed for them. A restored `type: \'dropdown\'` field with `options` names its value from the list, but one with a `fetch` knows only the key. Give it a `lookup`, and the dropdown asks for the rows of the keys no loaded page holds; without one it shows the bare key until a page with that row loads.',
+        ],
+      },
+      {
         id: 'history',
         title: 'Undo and redo',
         text: [

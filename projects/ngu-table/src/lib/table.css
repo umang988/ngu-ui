@@ -18,7 +18,8 @@
   --ngu-tbl-muted: var(--ngu-hint-color, light-dark(#4f5869, #a3abbe));
   --ngu-tbl-primary: var(--ngu-primary, light-dark(#2547d0, #8fa6ff));
   --ngu-tbl-on-primary: var(--ngu-on-primary, light-dark(#fff, #0e1424));
-  --ngu-tbl-focus: 2px solid var(--ngu-focus-color, var(--ngu-tbl-primary));
+  --ngu-tbl-focus-color: var(--ngu-focus-color, var(--ngu-tbl-primary));
+  --ngu-tbl-focus: 2px solid var(--ngu-tbl-focus-color);
   --ngu-tbl-skeleton: var(--ngu-skeleton-color, rgba(127, 127, 127, 0.16));
   --ngu-tbl-shadow: var(--ngu-table-overlay-shadow, 0 12px 32px rgba(16, 24, 40, 0.18));
   --ngu-tbl-success: var(--ngu-success-color, light-dark(#18692c, #6fcf8a));
@@ -148,7 +149,6 @@
 .ngu-tbl-sort:focus-visible,
 .ngu-tbl-link:focus-visible,
 .ngu-tbl-link-btn:focus-visible,
-.ngu-tbl-page-size:focus-visible,
 .ngu-tbl-search-input:focus-visible {
   outline: var(--ngu-tbl-focus);
   outline-offset: 1px;
@@ -738,16 +738,32 @@
   padding: 0.625rem 1rem;
 }
 
+/*
+ * The rows-per-page picker is an ngu-dropdown, which draws its own field. It gets the table's
+ * colors, so its field and list match the pager, light and dark, without app tokens. Set on
+ * the dropdown itself: the table's tokens are already resolved here, so nothing refers to itself.
+ */
 .ngu-tbl-page-size {
+  --ngu-border-color: var(--ngu-tbl-border);
+  --ngu-radius: var(--ngu-tbl-radius);
+  --ngu-surface: var(--ngu-tbl-surface);
+  --ngu-hint-color: var(--ngu-tbl-muted);
+  --ngu-primary: var(--ngu-tbl-primary);
+  --ngu-focus-color: var(--ngu-tbl-focus-color);
   grid-column: 1;
   justify-self: start;
+}
+
+/*
+ * The footer's own text size and the pager buttons' height, as the native select had: the
+ * dropdown's small size would shrink the already small footer text again. At least as wide as
+ * the longest choice (the table sets the count) plus the field's padding, so the field keeps
+ * one width and its list, as wide as the field, never cuts an option short.
+ */
+.ngu-tbl-footer .ngu-tbl-page-size .ngu-dd-trigger {
   min-block-size: 2rem;
-  padding: 0 0.5rem;
-  border: 1px solid var(--ngu-tbl-border);
-  border-radius: var(--ngu-tbl-radius);
-  background: var(--ngu-tbl-surface);
-  color: inherit;
-  font: inherit;
+  min-inline-size: calc(var(--ngu-tbl-page-size-chars, 10) * 1ch + 3rem + 2px);
+  font-size: inherit;
 }
 
 .ngu-tbl-range {

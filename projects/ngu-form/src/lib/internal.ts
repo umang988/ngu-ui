@@ -22,6 +22,8 @@ export const NGU_STATIC_HIDDEN = createMetadataKey<Readonly<Record<string, boole
 export interface FormInternals {
   /** True while `<ngu-form>` waits for async checks before submitting. */
   readonly waiting: WritableSignal<boolean>;
+  /** `<ngu-form>` shows the draft-restored notice: `draft.notice`, default `true`. */
+  readonly draftNotice: boolean;
   /** Marks the current value as saved: clears dirty state and moves the `changes()` baseline. */
   saved(): void;
   /** Model paths the last undo or redo changed. */
@@ -41,7 +43,14 @@ export function setInternals(def: FormDef<any, any>, value: FormInternals): void
 }
 
 export function internalsOf(def: FormDef<any, any>): FormInternals {
-  return internals.get(def) ?? { waiting: signal(false), saved: () => undefined, changedByHistory: () => [] };
+  return (
+    internals.get(def) ?? {
+      waiting: signal(false),
+      draftNotice: true,
+      saved: () => undefined,
+      changedByHistory: () => [],
+    }
+  );
 }
 
 /** True for `Date` objects, including ones from another realm (an iframe, or jsdom's `valueAsDate`). */

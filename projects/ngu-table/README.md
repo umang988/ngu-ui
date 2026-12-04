@@ -28,10 +28,12 @@ and CSV export are done, the same way on every list in your app.
 ## Install
 
 ```sh
-npm install ngu-table
+npm install ngu-table ngu-dropdown
 ```
 
-Peer dependencies: `@angular/core` and `@angular/common` 22.2 or newer. No other dependencies.
+Peer dependencies: `@angular/core` and `@angular/common` 22.2 or newer, and
+[ngu-dropdown](https://ngu-dropdown.netlify.app) 0.1.3 or newer, which draws the rows-per-page
+picker (it needs `@angular/forms`). npm 7 and later install peer dependencies for you.
 
 ## Quick start
 

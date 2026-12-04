@@ -2,19 +2,21 @@ import { ApplicationRef, Component, Injector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NguForm } from './components/ngu-form';
 import { defineForm } from './define';
+import { hasUnsavedChanges } from './unsaved-changes';
 import { fitDraft, persistable } from './draft';
 import { changedPaths } from './history';
-import type { DraftStorage, FormDefinition } from './types';
+import type { DraftOptions, DraftStorage, FormDef, FormDefinition, FormLoader } from './types';
 
-/** In-memory storage that records what was saved. */
+/** In-memory storage that records what was saved, and every call made to it. */
 function memoryStorage(initial: Record<string, unknown> = {}) {
   const data = new Map(Object.entries(initial));
+  const calls: string[] = [];
   const storage: DraftStorage = {
-    load: (key) => data.get(key),
-    save: (key, value) => void data.set(key, JSON.parse(JSON.stringify(value))),
-    remove: (key) => void data.delete(key),
+    load: (key) => (calls.push(`load ${key}`), data.get(key)),
+    save: (key, value) => (calls.push(`save ${key}`), void data.set(key, JSON.parse(JSON.stringify(value)))),
+    remove: (key) => (calls.push(`remove ${key}`), void data.delete(key)),
   };
-  return { storage, data };
+  return { storage, data, calls };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -163,6 +165,206 @@ describe('drafts', () => {
     def.draft.discard();
     expect(def.value()).toEqual({ name: 'Server name', bio: 'Server bio' });
     expect(localStorage.getItem('ngu-form:draft:profile:7')).toBeNull();
+  });
+});
+
+describe('drafts in an app’s own store', () => {
+  interface Profile {
+    name: string;
+    bio: string;
+  }
+  const SPEC = { name: 'Name', bio: 'Bio' } as const;
+  const savedAt = new Date('2026-11-20T09:30:00').getTime();
+  const envelope = (value: Partial<Profile>) => ({ v: 1, savedAt, value });
+
+  /** Lets effects run, the stored draft load, and the restore land. */
+  async function settle() {
+    const appRef = TestBed.inject(ApplicationRef);
+    await appRef.whenStable();
+    await wait(0);
+    await appRef.whenStable();
+  }
+
+  /** What typing does: a new value, and the field marked dirty. */
+  function edit(def: FormDef<Profile>, name: string) {
+    def.model.update((m) => ({ ...m, name }));
+    def.tree.name().markAsDirty();
+  }
+
+  function profile(
+    draft: DraftOptions,
+    load?: FormLoader<Profile>,
+  ): FormDef<Profile> {
+    return defineForm<Profile, Profile>({ name: '', bio: '' }, SPEC, { draft, load, injector: TestBed.inject(Injector) });
+  }
+
+  it('flush() writes the pending save at once, and does nothing when none is pending', async () => {
+    const { storage, data, calls } = memoryStorage();
+    const def = profile({ key: 'f', storage, debounce: 60_000 });
+    await settle();
+
+    edit(def, 'Ana');
+    await settle();
+    expect(data.has('f')).toBe(false);
+
+    def.draft.flush();
+    expect((data.get('f') as { value: Profile }).value).toEqual({ name: 'Ana', bio: '' });
+    expect(def.draft.savedAt()).toBeInstanceOf(Date);
+
+    const saves = calls.filter((c) => c.startsWith('save')).length;
+    def.draft.flush();
+    expect(calls.filter((c) => c.startsWith('save')).length).toBe(saves);
+
+    // A keystroke the effects have not run for yet is written too.
+    edit(def, 'Ana Lima');
+    def.draft.flush();
+    expect((data.get('f') as { value: Profile }).value.name).toBe('Ana Lima');
+  });
+
+  it('forget() drops the pending save and the stored draft, and keeps the values', async () => {
+    const { storage, data, calls } = memoryStorage({ test: envelope({ name: 'Bea' }) });
+    @Component({ imports: [NguForm], template: `<ngu-form [form]="form" />` })
+    class Host {
+      readonly form = defineForm<Profile, Profile>({ name: '', bio: '' }, SPEC, { draft: { key: 'test', storage, debounce: 10 } });
+    }
+    const fixture = TestBed.createComponent(Host);
+    const el: HTMLElement = fixture.nativeElement;
+    const def = fixture.componentInstance.form;
+    await fixture.whenStable();
+    await wait(0);
+    await fixture.whenStable();
+    expect(def.value().name).toBe('Bea');
+    expect(el.querySelector('.ngu-notice')).not.toBeNull();
+
+    type(controlFor(el, 'Name'), 'Bea Cole');
+    await fixture.whenStable();
+    const before = calls.length;
+    def.draft.forget();
+    await fixture.whenStable();
+    await wait(30);
+
+    expect(def.value().name).toBe('Bea Cole');
+    expect(data.has('test')).toBe(false);
+    expect(calls.slice(before)).toEqual(['remove test']);
+    expect(def.dirty()).toBe(false);
+    expect(hasUnsavedChanges(def)).toBe(false);
+    expect(def.draft.restoredAt()).toBeUndefined();
+    expect(el.querySelector('.ngu-notice')).toBeNull();
+
+    // Typing again starts a new draft.
+    type(controlFor(el, 'Name'), 'Bea Costa');
+    await fixture.whenStable();
+    await wait(30);
+    expect((data.get('test') as { value: Profile }).value.name).toBe('Bea Costa');
+  });
+
+  it('never touches storage while the key function returns null', async () => {
+    const { storage, calls } = memoryStorage({ off: envelope({ name: 'Stored' }) });
+    const def = profile({ key: () => null, storage, debounce: 10 });
+    await settle();
+
+    edit(def, 'Ana');
+    await settle();
+    await wait(30);
+    def.draft.flush();
+    def.draft.forget();
+    edit(def, 'Ana Lima');
+    def.draft.discard();
+    edit(def, 'Ana Costa');
+    def.reset();
+    await settle();
+    await wait(30);
+
+    expect(calls).toEqual([]);
+    expect(def.draft.restoredAt()).toBeUndefined();
+    expect(def.draft.savedAt()).toBeUndefined();
+  });
+
+  it('waits for load, then lays the draft over the loaded record, not under it', async () => {
+    const { storage, calls } = memoryStorage({ 'profile:9': envelope({ name: 'Draft name' }) });
+    const value = signal<Profile | undefined>(undefined);
+    const isLoading = signal(true);
+    const def = profile({ key: 'profile:9', storage }, { value, isLoading });
+    await settle();
+    expect(calls).toEqual([]);
+    expect(def.value()).toEqual({ name: '', bio: '' });
+
+    value.set({ name: 'Server name', bio: 'Server bio' });
+    isLoading.set(false);
+    await settle();
+
+    expect(calls).toEqual(['load profile:9']);
+    // The draft's field wins; the field it does not hold keeps the loaded value.
+    expect(def.value()).toEqual({ name: 'Draft name', bio: 'Server bio' });
+    expect(def.draft.restoredAt()?.getTime()).toBe(savedAt);
+  });
+
+  it('restores over the loaded record when the key appears after load', async () => {
+    const { storage, calls } = memoryStorage({ 'order:7': envelope({ name: 'Draft name' }) });
+    const value = signal<Profile | undefined>(undefined);
+    const isLoading = signal(true);
+    const key = signal<string | null>(null);
+    const def = profile({ key: () => key(), storage }, { value, isLoading });
+
+    value.set({ name: 'Server name', bio: 'Server bio' });
+    isLoading.set(false);
+    await settle();
+    expect(def.value()).toEqual({ name: 'Server name', bio: 'Server bio' });
+    expect(calls).toEqual([]);
+
+    key.set('order:7');
+    await settle();
+
+    expect(calls).toEqual(['load order:7']);
+    expect(def.value()).toEqual({ name: 'Draft name', bio: 'Server bio' });
+    expect(def.dirty()).toBe(true);
+    expect(def.draft.restoredAt()?.getTime()).toBe(savedAt);
+  });
+
+  it('starts over when the key changes: drops the old key’s pending save, restores the new key’s draft', async () => {
+    const { storage, data, calls } = memoryStorage({ 'order:2': envelope({ name: 'Draft two' }) });
+    const id = signal(1);
+    const value = signal<Profile | undefined>({ name: 'One', bio: 'First' });
+    const isLoading = signal(false);
+    const def = profile({ key: () => `order:${id()}`, storage, debounce: 50 }, { value, isLoading });
+    await settle();
+    expect(def.value().name).toBe('One');
+
+    edit(def, 'One edited');
+    await settle();
+    // The route moves to record 2 before the save for record 1 is due.
+    id.set(2);
+    value.set(undefined);
+    isLoading.set(true);
+    await settle();
+    value.set({ name: 'Two', bio: 'Second' });
+    isLoading.set(false);
+    await settle();
+    await wait(60);
+
+    expect(def.value()).toEqual({ name: 'Draft two', bio: 'Second' });
+    expect(def.draft.restoredAt()?.getTime()).toBe(savedAt);
+    expect(calls.filter((c) => c.includes('order:1'))).toEqual(['load order:1']);
+    expect(data.has('order:1')).toBe(false);
+  });
+
+  it('renders no notice with notice: false, and still reports restoredAt', async () => {
+    const { storage } = memoryStorage({ quiet: envelope({ name: 'Bea' }) });
+    @Component({ imports: [NguForm], template: `<ngu-form [form]="form" />` })
+    class Host {
+      readonly form = defineForm<Profile, Profile>({ name: '', bio: '' }, SPEC, {
+        draft: { key: 'quiet', storage, notice: false },
+      });
+    }
+    const fixture = TestBed.createComponent(Host);
+    const el: HTMLElement = fixture.nativeElement;
+    await fixture.whenStable();
+    await wait(0);
+    await fixture.whenStable();
+
+    expect(fixture.componentInstance.form.value().name).toBe('Bea');
+    expect(fixture.componentInstance.form.draft.restoredAt()?.getTime()).toBe(savedAt);
+    expect(el.querySelector('.ngu-notice')).toBeNull();
   });
 });
 

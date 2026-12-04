@@ -30,6 +30,7 @@ import {
 import { consume } from './async';
 import { buildCells, cellText, isNumeric, type CellFormat, type RenderCell } from './cells';
 import { NGU_TABLE_CONFIG, type NguTableSearchMemory } from 'ngu-table/config';
+import { NguDropdown } from 'ngu-dropdown';
 import { NguTableIcon, type NguTableIconName } from './icon';
 import { resolvePath } from './path';
 import { NguTableCell, NguTableEmpty, NguTableRowActions } from './templates';
@@ -41,6 +42,7 @@ import {
   virtualWindow,
   type VirtualWindow,
 } from './virtual';
+import { zoomOf } from './zoom';
 import type {
   NguTableColumn,
   NguTableFetch,
@@ -136,28 +138,39 @@ export interface FilterPos {
  * Where to put the filter panel: right-aligned under its trigger, kept inside the viewport,
  * flipped above when there isn't room below. Anchoring the flipped case by `bottom` means the
  * panel's own height never has to be known before it is rendered.
+ *
+ * `trigger`, `viewWidth` and `viewHeight` are measured in viewport pixels; `zoom` is the CSS
+ * zoom on the panel (see `zoomOf`). They are turned into the panel's own CSS pixels first, so
+ * under `zoom: 0.9` the panel still lands flush against its trigger.
  */
 export function placeFilterPanel(
-  rect: { top: number; bottom: number; right: number },
+  trigger: { top: number; bottom: number; right: number },
   viewWidth: number,
   viewHeight: number,
+  zoom: number,
 ): FilterPos {
+  const top = trigger.top / zoom;
+  const bottom = trigger.bottom / zoom;
+  const right = trigger.right / zoom;
+  const width = viewWidth / zoom;
+  const height = viewHeight / zoom;
+
   const left = Math.max(
     FILTER_GAP,
-    Math.min(rect.right - FILTER_WIDTH, viewWidth - FILTER_WIDTH - FILTER_GAP),
+    Math.min(right - FILTER_WIDTH, width - FILTER_WIDTH - FILTER_GAP),
   );
-  const below = viewHeight - rect.bottom;
+  const below = height - bottom;
 
-  return below < FILTER_MIN_BELOW && rect.top > below
+  return below < FILTER_MIN_BELOW && top > below
     ? {
         left,
         top: null,
-        bottom: viewHeight - rect.top + FILTER_GAP,
-        maxHeight: rect.top - FILTER_GAP * 2,
+        bottom: height - top + FILTER_GAP,
+        maxHeight: top - FILTER_GAP * 2,
       }
     : {
         left,
-        top: rect.bottom + FILTER_GAP,
+        top: bottom + FILTER_GAP,
         bottom: null,
         maxHeight: below - FILTER_GAP * 2,
       };
@@ -201,7 +214,7 @@ function showInTopLayer(panel: HTMLElement): void {
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Every class is prefixed, so apps can restyle without ::ng-deep, as with Angular Material.
   encapsulation: ViewEncapsulation.None,
-  imports: [NgTemplateOutlet, NguTableIcon],
+  imports: [NgTemplateOutlet, NguDropdown, NguTableIcon],
   templateUrl: './table.html',
   styleUrl: './table.css',
   host: {
@@ -215,6 +228,7 @@ export class NguTable<T = any> implements OnInit {
   private readonly locale = inject(LOCALE_ID);
   private readonly defaultCurrency = inject(DEFAULT_CURRENCY_CODE);
   private readonly doc = inject(DOCUMENT);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly isServer = isPlatformServer(inject(PLATFORM_ID));
   private readonly pendingTasks = inject(PendingTasks);
   private readonly memory = resolveMemory(this.config.searchMemory);
@@ -836,6 +850,15 @@ export class NguTable<T = any> implements OnInit {
     return options.includes(current) ? options : [...options, current].sort((a, b) => a - b);
   });
 
+  /**
+   * The longest choice's length, so the picker is as wide as its widest option, like the native
+   * select was: its field doesn't change width between sizes, and its list, which takes the
+   * field's width, fits every option beside the check mark.
+   */
+  protected readonly pageSizeChars = computed(() =>
+    Math.max(0, ...this.pageSizeChoices().map((size) => this.pageSizeLabel(size).length)),
+  );
+
   protected readonly canExport = computed(() =>
     this.virtual() ? this.count() > 0 : this.viewRows().length > 0,
   );
@@ -971,9 +994,11 @@ export class NguTable<T = any> implements OnInit {
 
       untracked(() => {
         if (!this.rowHeight() && !this.measuredHeight()) {
+          // Measured in viewport pixels, used as CSS pixels (row and spacer heights).
+          const zoom = zoomOf(table);
           let tallest = 0;
           for (const row of table.querySelectorAll<HTMLElement>('tbody tr.ngu-tbl-row')) {
-            tallest = Math.max(tallest, row.getBoundingClientRect().height);
+            tallest = Math.max(tallest, row.getBoundingClientRect().height / zoom);
           }
           if (tallest > 0) this.measuredHeight.set(Math.ceil(tallest));
         }
@@ -1343,7 +1368,8 @@ export class NguTable<T = any> implements OnInit {
     const win = this.doc.defaultView;
     if (!rect || !win) return { left: FILTER_GAP, top: FILTER_GAP, bottom: null, maxHeight: 400 };
 
-    return placeFilterPanel(rect, win.innerWidth, win.innerHeight);
+    // The panel is not drawn yet. It will be inside this host, so it shares the host's zoom.
+    return placeFilterPanel(rect, win.innerWidth, win.innerHeight, zoomOf(this.host));
   }
 
   /** Closes the panel, and puts focus back on its trigger when it was inside. */
@@ -1413,8 +1439,10 @@ export class NguTable<T = any> implements OnInit {
     if (target !== this.page()) this.page.set(target);
   }
 
-  protected onPageSize(event: Event): void {
-    const size = Number((event.target as HTMLSelectElement).value);
+  /** A rows-per-page choice's text, for the picker's options and its closed field. */
+  protected readonly pageSizeLabel = (size: number): string => this.messages().pageSize(size);
+
+  protected onPageSize(size: number | null): void {
     if (!size || size === this.pageSize()) return;
 
     this.pageSize.set(size);

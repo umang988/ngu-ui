@@ -1,6 +1,6 @@
 import type { DocsSite } from 'docs-kit/site';
 import { NAV } from './nav';
-import { VERSION } from './version';
+import { DROPDOWN_VERSION, VERSION } from './version';
 
 export const SITE: DocsSite = {
   name: 'ngu-table',
@@ -21,7 +21,7 @@ export const SITE: DocsSite = {
   stackblitz: {
     angular: '^22.2.0',
     typescript: '~6.0.2',
-    dependencies: { 'ngu-table': `^${VERSION}` },
+    dependencies: { 'ngu-table': `^${VERSION}`, 'ngu-dropdown': `^${DROPDOWN_VERSION}` },
   },
   sourceDir: 'projects/ngu-table',
 };

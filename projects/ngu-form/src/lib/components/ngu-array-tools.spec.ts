@@ -253,6 +253,25 @@ describe('list tools', () => {
     expect(document.activeElement).toBe(rows(el).find((r) => r.dataset['index'] === '250')!.querySelector('input'));
   });
 
+  it('measure a virtual list’s rows in CSS pixels under CSS zoom', async () => {
+    // What `html { zoom: 0.9 }` reports: rows 50 CSS pixels tall measure 45 viewport pixels.
+    Object.defineProperty(HTMLElement.prototype, 'currentCSSZoom', { get: () => 0.9, configurable: true });
+    const measure = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const i = Number(this.dataset['index'] ?? 0);
+      return { top: i * 45, bottom: i * 45 + 45, height: 45 } as DOMRect;
+    });
+    try {
+      const { fixture, el } = await render(VirtualHost);
+      await fixture.whenStable();
+      const after = el.querySelector<HTMLElement>('.ngu-array__viewport > .ngu-spacer:last-child')!;
+      // The space below stands in for the rows not drawn, at 50px each.
+      expect(parseFloat(after.style.height) / (300 - rows(el).length)).toBe(50);
+    } finally {
+      measure.mockRestore();
+      delete (HTMLElement.prototype as { currentCSSZoom?: number }).currentCSSZoom;
+    }
+  });
+
   it('nest lists inside list rows', async () => {
     const { fixture, el } = await render(NestedHost);
     const form = fixture.componentInstance.form;

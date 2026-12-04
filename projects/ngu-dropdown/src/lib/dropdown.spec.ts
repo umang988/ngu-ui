@@ -132,6 +132,27 @@ describe('NguDropdown placement', () => {
     }
   });
 
+  it('places the panel in its own CSS pixels under CSS zoom', async () => {
+    const dd = await mount();
+    // What `html { zoom: 0.9 }` reports for every element, the panel included.
+    Object.defineProperty(HTMLElement.prototype, 'currentCSSZoom', {
+      get: () => 0.9,
+      configurable: true,
+    });
+    try {
+      // 100, 90 and 240 wide in viewport pixels: 111, 100 and 267 wide in CSS pixels.
+      placeField(dd.el, 90);
+      await dd.open();
+
+      const panel = dd.panel()!;
+      expect(panel.style.left).toBe('111px');
+      expect(panel.style.top).toBe('144px');
+      expect(panel.style.width).toBe('267px');
+    } finally {
+      delete (HTMLElement.prototype as { currentCSSZoom?: number }).currentCSSZoom;
+    }
+  });
+
   it('aligns right edges on a right-to-left page', async () => {
     const fixture = TestBed.createComponent(NguDropdown);
     fixture.componentRef.setInput('options', ['North', 'South']);

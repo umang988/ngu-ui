@@ -268,35 +268,36 @@ export interface DraftHandle extends FormDraft {
   settle(): void;
 }
 
-/**
- * Restores a saved draft once the form is ready (after `load`, if any), then saves changes
- * after a pause and removes the draft when nothing is left unsaved.
- */
 /** Draft keys of the forms alive now, with a count, to spot two forms writing one draft. */
 const liveKeys = new Map<string, number>();
 
-function watchDraftKey(options: DraftOptions, onDestroy: (fn: () => void) => void): void {
-  const where = typeof options.storage === 'object' ? 'custom' : (options.storage ?? 'local');
-  const id = `${where}:${options.key}`;
+/** Counts a live form on `key`, warning about a second one. Returns the release. */
+function watchDraftKey(where: string, key: string): () => void {
+  const id = `${where}:${key}`;
   const count = (liveKeys.get(id) ?? 0) + 1;
   liveKeys.set(id, count);
   if (count > 1) {
     nguWarn(
       'NGU-401',
-      `two forms use the draft key "${options.key}" at the same time, so each overwrites the other's draft. Include the record id, as in "profile:42".`,
+      `two forms use the draft key "${key}" at the same time, so each overwrites the other's draft. Include the record id, as in "profile:42".`,
       id,
     );
   }
-  onDestroy(() => {
+  return () => {
     const left = (liveKeys.get(id) ?? 1) - 1;
     if (left > 0) {
       liveKeys.set(id, left);
     } else {
       liveKeys.delete(id);
     }
-  });
+  };
 }
 
+/**
+ * Restores a saved draft once the form is ready (after `load`, if any) and has a key, then
+ * saves changes after a pause and removes the draft when nothing is left unsaved. A key
+ * function is followed: each new key starts over, as if the form had just opened with it.
+ */
 export function setupDraft(args: {
   readonly options: DraftOptions;
   readonly fields: FormDefinition;
@@ -304,24 +305,50 @@ export function setupDraft(args: {
   readonly model: { (): unknown; set(value: any): void };
   readonly changed: Signal<boolean>;
   readonly ready: Signal<boolean>;
+  /** Back to the saved value: `def.reset()`. */
   readonly discard: () => void;
+  /** Clears dirty (and touched) state and keeps the values. */
+  readonly markClean: () => void;
   readonly effectOptions: CreateEffectOptions | undefined;
   readonly onDestroy: (fn: () => void) => void;
 }): DraftHandle {
   const { options, fields, root, model, changed, ready } = args;
   const storage = resolveStorage(options.storage);
+  const keyOption = options.key;
+  /** The storage key now. `null`: no draft, and storage is not touched. */
+  const key: Signal<string | null> =
+    typeof keyOption === 'function' ? computed(() => keyOption() ?? null) : computed(() => keyOption);
+
   if (isDevMode()) {
-    watchDraftKey(options, args.onDestroy);
+    const where = typeof options.storage === 'object' ? 'custom' : (options.storage ?? 'local');
+    if (typeof keyOption === 'function') {
+      let release: (() => void) | undefined;
+      effect(() => {
+        const k = key();
+        untracked(() => {
+          release?.();
+          release = k === null ? undefined : watchDraftKey(where, k);
+        });
+      }, args.effectOptions);
+      args.onDestroy(() => release?.());
+    } else {
+      args.onDestroy(watchDraftKey(where, keyOption));
+    }
   }
+
   const delay = options.debounce ?? 800;
   const restoredAt = signal<Date | undefined>(undefined);
   const savedAt = signal<Date | undefined>(undefined);
-  /** 'waiting' until the form is ready, 'restoring' while the stored draft loads, then 'active'. */
+  /** 'waiting' until the form is ready and has a key, 'restoring' while the stored draft loads, then 'active'. */
   const phase = signal<'waiting' | 'restoring' | 'active'>('waiting');
+  /** The key the current round of restore and saves belongs to. */
+  let current: string | null = null;
+  /** Bumped when the key changes, so a draft still loading for the old key is ignored. */
+  let generation = 0;
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: (() => void) | undefined;
-  const flush = () => {
+  const runPending = () => {
     clearTimeout(timer);
     timer = undefined;
     const run = pending;
@@ -331,23 +358,49 @@ export function setupDraft(args: {
   const schedule = (fn: () => void, wait: number) => {
     clearTimeout(timer);
     pending = fn;
-    timer = setTimeout(flush, wait);
+    timer = setTimeout(runPending, wait);
+  };
+  const cancel = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    pending = undefined;
   };
 
-  // Restore once the form is ready.
+  // Follow the key, and restore once the form is ready.
   effect(() => {
-    if (!ready() || phase() !== 'waiting') {
-      return;
-    }
+    const k = key();
+    const isReady = ready();
+    phase();
     untracked(() => {
+      if (k !== current) {
+        // Another key, or none: a fresh start. The old key's pending save is dropped rather
+        // than written, and its stored draft stays under its own key.
+        cancel();
+        current = k;
+        generation++;
+        restoredAt.set(undefined);
+        savedAt.set(undefined);
+        phase.set('waiting');
+      }
+      if (k === null || !isReady || phase() !== 'waiting') {
+        return;
+      }
+      // A key that arrives after the user typed keeps what is on screen; the next save then
+      // replaces the stored draft.
+      if (changed()) {
+        phase.set('active');
+        return;
+      }
       phase.set('restoring');
+      const run = generation;
       const before = clone(model());
       Promise.resolve()
-        .then(() => storage.load(options.key))
+        .then(() => storage.load(k))
         .then((envelope) => {
           const stored = readEnvelope(envelope);
-          // Skip when the user started typing while the draft loaded.
-          if (stored && deepEqual(model(), before)) {
+          // Skip when the key changed, or the user started typing, while the draft loaded.
+          if (run === generation && stored && deepEqual(model(), before)) {
+            // Laid over the current value, which is the loaded record when there is a `load`.
             const next = fitDraft(fields, decode(stored.value), before);
             if (!deepEqual(next, before)) {
               model.set(next);
@@ -358,9 +411,39 @@ export function setupDraft(args: {
           }
         })
         .catch(() => undefined)
-        .finally(() => phase.set('active'));
+        .finally(() => {
+          if (run === generation) {
+            phase.set('active');
+          }
+        });
     });
   }, args.effectOptions);
+
+  /** The model value the save step last handled, so `flush()` can tell a change it missed. */
+  let handled: unknown;
+  /** Schedules a save of `value`, or removes the stored draft when nothing is unsaved. */
+  const step = (value: unknown, hasChanges: boolean) => {
+    handled = value;
+    const k = current;
+    if (k === null) {
+      return;
+    }
+    if (!hasChanges) {
+      cancel();
+      if (savedAt()) {
+        savedAt.set(undefined);
+        void storage.remove(k);
+      }
+      return;
+    }
+    const snapshot = persistable(fields, value);
+    schedule(() => {
+      const now = Date.now();
+      const envelope: Envelope = { v: VERSION, savedAt: now, value: encode(snapshot) };
+      void storage.save(k, envelope);
+      savedAt.set(new Date(now));
+    }, delay);
+  };
 
   // Save after a pause; remove when there is nothing unsaved.
   effect(() => {
@@ -369,25 +452,18 @@ export function setupDraft(args: {
     }
     const value = model();
     const hasChanges = changed();
-    untracked(() => {
-      if (!hasChanges) {
-        clearTimeout(timer);
-        pending = undefined;
-        if (savedAt()) {
-          savedAt.set(undefined);
-          void storage.remove(options.key);
-        }
-        return;
-      }
-      const snapshot = persistable(fields, value);
-      schedule(() => {
-        const now = Date.now();
-        const envelope: Envelope = { v: VERSION, savedAt: now, value: encode(snapshot) };
-        void storage.save(options.key, envelope);
-        savedAt.set(new Date(now));
-      }, delay);
-    });
+    untracked(() => step(value, hasChanges));
   }, args.effectOptions);
+
+  /** Writes the pending save now, including a change made since effects last ran. */
+  const flush = () => {
+    untracked(() => {
+      if (phase() === 'active' && model() !== handled) {
+        step(model(), changed());
+      }
+    });
+    runPending();
+  };
 
   // Leaving the page must not lose the last keystrokes.
   if (typeof document !== 'undefined') {
@@ -410,15 +486,27 @@ export function setupDraft(args: {
       settle();
       args.discard();
     },
+    flush,
+    forget() {
+      settle();
+      args.markClean();
+    },
     settle,
   };
 
   function settle(): void {
-    clearTimeout(timer);
-    pending = undefined;
+    cancel();
+    // A draft still loading is dropped too: a reset, a submit or forget() has the last word.
+    if (untracked(phase) === 'restoring') {
+      generation++;
+      phase.set('active');
+    }
     restoredAt.set(undefined);
     savedAt.set(undefined);
-    void storage.remove(options.key);
+    const k = untracked(key);
+    if (k !== null) {
+      void storage.remove(k);
+    }
   }
 }
 
@@ -431,5 +519,6 @@ function readEnvelope(value: unknown): Envelope | undefined {
 /** A `FormDraft` that does nothing, for forms without `draft`. */
 export function inertDraft(): DraftHandle {
   const none = computed(() => undefined);
-  return { restoredAt: none, savedAt: none, discard: () => undefined, settle: () => undefined };
+  const nothing = () => undefined;
+  return { restoredAt: none, savedAt: none, discard: nothing, flush: nothing, forget: nothing, settle: nothing };
 }

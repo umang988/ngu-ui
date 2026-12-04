@@ -732,13 +732,13 @@
    "name": "DraftOptions",
    "kind": "interface",
    "summary": "Options for `draft` on `defineForm`: where unsent changes are saved, and how often.",
-   "signature": "export interface DraftOptions {\n    key: string;\n    storage?: \"local\" | \"session\" | DraftStorage;\n    debounce?: number;\n}",
+   "signature": "export interface DraftOptions {\n    key: string | (() => string | null);\n    storage?: \"local\" | \"session\" | DraftStorage;\n    debounce?: number;\n    notice?: boolean;\n}",
    "members": [
     {
      "name": "key",
      "kind": "property",
-     "type": "string",
-     "description": "Storage key; include the record id when editing records, such as `'profile:42'`."
+     "type": "string | (() => string | null)",
+     "description": "Storage key; include the record id when editing records, such as `'profile:42'`.\n\nA function is read reactively, for a key known only later, such as a record id from a\nroute input or the signed-in user. While it returns `null` the form has no draft: storage\nis never read, written or removed. When it first returns a key, the draft is restored then\n(after `load`'s data, when the form has a loader). When it changes to another key, the old\nkey's pending save is dropped and the form starts over with the new key; the stored draft\nis not moved."
     },
     {
      "name": "storage",
@@ -752,6 +752,13 @@
      "kind": "property",
      "type": "number",
      "description": "Delay in ms after the last change before saving. Default 800.",
+     "optional": true
+    },
+    {
+     "name": "notice",
+     "kind": "property",
+     "type": "boolean",
+     "description": "`false` renders no \"draft restored\" notice in `<ngu-form>`, for an app that shows its own.\n`draft.restoredAt` still says when a draft was restored. Default `true`.",
      "optional": true
     }
    ]
@@ -1696,7 +1703,7 @@
    "name": "FormDraft",
    "kind": "interface",
    "summary": "Draft state of a form, from `defineForm({ draft })`.",
-   "signature": "export interface FormDraft {\n    readonly restoredAt: Signal<Date | undefined>;\n    readonly savedAt: Signal<Date | undefined>;\n    discard(): void;\n}",
+   "signature": "export interface FormDraft {\n    readonly restoredAt: Signal<Date | undefined>;\n    readonly savedAt: Signal<Date | undefined>;\n    discard(): void;\n    flush(): void;\n    forget(): void;\n}",
    "members": [
     {
      "name": "restoredAt",
@@ -1715,6 +1722,18 @@
      "kind": "method",
      "type": "(): void;",
      "description": "Drops the draft and returns to the saved value (the initial or loaded value)."
+    },
+    {
+     "name": "flush",
+     "kind": "method",
+     "type": "(): void;",
+     "description": "Writes the pending save now instead of after the debounce, such as when a leave guard's\n\"Keep as draft\" is chosen. Does nothing when no save is pending."
+    },
+    {
+     "name": "forget",
+     "kind": "method",
+     "type": "(): void;",
+     "description": "Drops the pending save and the stored draft, and keeps the current values, such as when\nthe user leaves the page without keeping a draft. Clears `dirty` (and, as with every reset of\na Signal Forms field, `touched`) and `restoredAt`, so leave guards see nothing unsaved."
     }
    ]
   },

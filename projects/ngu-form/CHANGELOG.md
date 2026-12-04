@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.7.0 (2026-12-04): Drafts in your own store
+
+### Added
+
+- **`draft.flush()`** writes the pending save now instead of after the debounce, for a leave
+  guard's "Keep as draft" that comes within the 800 ms pause. It does nothing when no save is
+  pending.
+- **`draft.forget()`** drops the pending save and the stored draft and keeps the values, for
+  leaving a page without keeping a draft: no revert, so no flicker. It clears `dirty` (and,
+  as every Signal Forms reset does, `touched`) and `restoredAt`, so `hasUnsavedChanges()` and
+  `nguUnsavedChangesGuard` see nothing unsaved.
+- **A key function**: `draft: { key: () => string | null }`, read reactively, for a key known
+  only later, such as a record id from a route input or the signed-in user. While it returns
+  `null` the form has no draft and storage is never read, written or removed. When it first
+  returns a key the draft is restored then, after `load`'s data when the form has a loader;
+  when it changes to another key the old key's pending save is dropped and the form starts over
+  with the new key, without moving the stored draft.
+- **`draft: { notice: false }`** renders no "draft restored" notice, for apps that show their
+  own drafts tray. `draft.restoredAt` still says when a draft was restored.
+- A docs section, [Using your own draft store](https://ngu-form.netlify.app/persistence#own-store),
+  with a custom `DraftStorage`, a key function, `flush()` and `forget()`, and how a restored
+  `type: 'dropdown'` field names its value through `lookup`.
+
+### Fixed
+
+- Under CSS `zoom` (such as `html { zoom: 0.9 }`), measurements in viewport pixels were used as
+  CSS pixels: a virtual list measured its rows too short, the first width read for responsive
+  `cols` could pick a narrower layout for one frame, and the image cropper sized its frame
+  below half the window and moved the image slower than the pointer.
+- A reset, a successful submit, `discard()` or `forget()` while a stored draft is still loading
+  now wins: the draft is no longer laid over the form when it arrives.
+
 ## 0.6.0 (2026-10-13): Ecosystem and developer experience
 
 The first version on npm. It also contains everything listed under 0.2.0 to 0.5.0 below,

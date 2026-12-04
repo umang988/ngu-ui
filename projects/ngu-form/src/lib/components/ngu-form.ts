@@ -36,6 +36,7 @@ import { injectNguI18n } from '../messages';
 import { REVIEW_STEP, type StepsHandle } from '../steps';
 import { resolvePath, toSubmissionErrors } from '../submit-errors';
 import type { ErrorDisplay, FormDef, SubmitAction } from '../types';
+import { zoomOf } from '../zoom';
 import { NguFormContext, type NguProblemSource, type TemplateMap } from './ngu-form-context';
 import { NguGroup } from './ngu-group';
 import { NguControlTemplate, NguFieldTemplate, NguPrefixTemplate, NguSuffixTemplate } from './ngu-templates';
@@ -112,7 +113,7 @@ function focusProblem(el: HTMLElement | null | undefined): void {
           </div>
         </div>
       }
-      @if (d.draft.restoredAt(); as at) {
+      @if (draftRestored(); as at) {
         <div class="ngu-notice" [class]="look().classes.notice" role="status">
           <span>{{ i18n.message('draftRestored', { time: when(at) }) }}</span>
           <button type="button" class="ngu-notice__action" [class]="look().classes.button" (click)="discardDraft()">{{ i18n.message('discardDraft') }}</button>
@@ -416,6 +417,11 @@ export class NguForm<TModel extends object, TPayload = TModel> {
   protected readonly tree = computed(() => this.form().tree as unknown as Field<any>);
   /** The wizard, when the form has `layout: 'steps'`. */
   protected readonly steps = computed<StepsHandle | undefined>(() => internalsOf(this.form()).steps);
+  /** When the restored draft was saved, for the notice; never with `draft: { notice: false }`. */
+  protected readonly draftRestored = computed(() => {
+    const def = this.form();
+    return internalsOf(def).draftNotice ? def.draft.restoredAt() : undefined;
+  });
   /** True while Next waits for async checks. */
   protected readonly advancing = signal(false);
   private readonly refusals = signal(0);
@@ -684,7 +690,8 @@ export class NguForm<TModel extends object, TPayload = TModel> {
     afterNextRender(
       () => {
         const host = this.host.nativeElement;
-        const width = Math.round(host.getBoundingClientRect().width);
+        // In CSS pixels, like the breakpoints and the observer's later sizes.
+        const width = Math.round(host.getBoundingClientRect().width / zoomOf(host));
         if (width > 0) {
           this.width.set(width);
         }

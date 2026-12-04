@@ -382,7 +382,7 @@ node node_modules/ngu-form/skills/ngu-form-from-image/scripts/snap.mjs http://lo
           columns: ['ngu-form', 'Angular', 'Status'],
           rows: [
             ['1.x', '22.2 or newer 22.x', 'Active'],
-            ['0.6', '22.2 or newer 22.x', 'Superseded by 1.0'],
+            ['0.6, 0.7', '22.2 or newer 22.x', 'Superseded by 1.0'],
           ],
         },
       },

@@ -44,7 +44,11 @@ export const PAGES: Record<string, DocPage> = {
               '`FormLoader<TModel>`',
               'A `resource` or `httpResource` with the initial data.',
             ],
-            ['`draft`', '`{ key, storage?, debounce? }`', 'Save unsent changes and restore them.'],
+            [
+              '`draft`',
+              '`{ key, storage?, debounce?, notice? }`',
+              'Save unsent changes and restore them. `key` may be a function; `null` means no draft.',
+            ],
             ['`history`', '`boolean | { limit? }`', 'Keep an undo history.'],
             [
               '`layout`',
@@ -83,7 +87,7 @@ export const PAGES: Record<string, DocPage> = {
             ['`reset(value?)`', '`void`', 'Back to the initial value, or to `value`.'],
             ['`patch(partial)`', '`void`', 'Deep-merges into the model.'],
             ['`loading`, `loadError`', '`Signal`', 'State of `load`.'],
-            ['`draft`', '`FormDraft`', '`restoredAt`, `savedAt`, `discard()`.'],
+            ['`draft`', '`FormDraft`', '`restoredAt`, `savedAt`, `discard()`, `flush()`, `forget()`.'],
             ['`history`', '`FormHistory`', '`canUndo`, `canRedo`, `undo()`, `redo()`, `clear()`.'],
             ['`layout`', "`'steps' | 'tabs' | 'accordion' | undefined`", 'The layout option.'],
             ['`steps`', '`FormSteps`', 'The wizard; inert without `layout: \'steps\'`.'],

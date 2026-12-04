@@ -22,6 +22,7 @@ const COLUMNS: NguTableColumn<Order>[] = [
       [(page)]="page"
       [searchMinLength]="minLength()"
       (queryChange)="queries.push($event)"
+      (pageSizeChange)="sizes.push($event)"
       (loadError)="errors.push($event)"
     />
   `,
@@ -32,6 +33,7 @@ class FetchHost {
   readonly page = signal(0);
   readonly minLength = signal<number | undefined>(undefined);
   readonly queries: NguTableQuery[] = [];
+  readonly sizes: number[] = [];
   readonly errors: unknown[] = [];
   readonly table = viewChild.required(NguTable);
 }
@@ -250,6 +252,36 @@ describe('NguTable with fetchFn', () => {
     const t = await mount();
 
     expect(t.host.server.last.size).toBe(25);
-    expect(t.el.querySelector<HTMLSelectElement>('.ngu-tbl-page-size')!.value).toBe('25');
+    expect(t.pageSizePicker().textContent!.trim()).toBe('25 / page');
+  });
+
+  it('asks once for page 0 at a size picked from the pager', async () => {
+    const t = await mount();
+    await t.click(t.pageButton('Page 3'));
+    const asked = t.host.server.queries.length;
+    t.host.queries.length = 0;
+
+    await t.click(t.pageSizePicker());
+    await t.click(t.pageSizeOptions()[1]);
+
+    const query = { page: 0, size: 25, search: '', sort: null, order: null, filters: {} };
+    expect(t.host.sizes).toEqual([25]);
+    expect(t.host.page()).toBe(0);
+    expect(t.host.queries).toEqual([query]);
+    expect(t.host.server.queries.slice(asked)).toEqual([query]);
+    expect(t.rows()).toHaveLength(25);
+  });
+
+  it('asks nothing when the size picked is the current one', async () => {
+    const t = await mount();
+    await t.click(t.pageButton('Page 3'));
+    const asked = t.host.server.queries.length;
+
+    await t.click(t.pageSizePicker());
+    await t.click(t.pageSizeOptions()[0]);
+
+    expect(t.host.sizes).toEqual([]);
+    expect(t.host.page()).toBe(2);
+    expect(t.host.server.queries.length).toBe(asked);
   });
 });

@@ -100,33 +100,114 @@ describe('NguTable in client mode', () => {
     expect(t.column(2)).toEqual(['$7,000.00', '$900.00', '$50.00']);
   });
 
+  it('picks the page size with an ngu-dropdown, not a native select', async () => {
+    const t = await mount();
+    const footer = t.el.querySelector('.ngu-tbl-footer')!;
+
+    expect(footer.querySelector('select, option')).toBeNull();
+    const picker = t.pageSizePicker();
+    expect(picker.closest('ngu-dropdown')!.classList).toContain('ngu-tbl-page-size');
+    expect(picker.getAttribute('role')).toBe('combobox');
+    expect(picker.getAttribute('aria-label')).toBe('Rows per page');
+    expect(picker.textContent!.trim()).toBe('10 / page');
+    // Always a size: no clear button and no search box.
+    expect(footer.querySelector('.ngu-dd-clear')).toBeNull();
+
+    await t.click(picker);
+    expect(footer.querySelector('.ngu-dd-search')).toBeNull();
+    expect(footer.querySelector('select, option')).toBeNull();
+  });
+
+  it('sizes the picker for its longest choice, whichever size is picked', async () => {
+    const t = await mount();
+    const chars = () =>
+      t
+        .pageSizePicker()
+        .closest<HTMLElement>('ngu-dropdown')!
+        .style.getPropertyValue('--ngu-tbl-page-size-chars');
+
+    // '100 / page' is the longest of 10, 25, 50 and 100 while 10 is shown.
+    expect(chars()).toBe('10');
+    await t.click(t.pageSizePicker());
+    await t.click(t.pageSizeOptions()[1]);
+    expect(chars()).toBe('10');
+  });
+
   it('changes the page size from the picker and starts again at page 0', async () => {
     const t = await mount();
     await t.click(t.pageButton('Page 3'));
 
-    const picker = t.el.querySelector<HTMLSelectElement>('.ngu-tbl-page-size')!;
-    expect([...picker.options].map((o) => o.textContent!.trim())).toEqual([
+    await t.click(t.pageSizePicker());
+    expect(t.pageSizeOptions().map((o) => o.textContent!.trim())).toEqual([
       '10 / page',
       '25 / page',
       '50 / page',
       '100 / page',
     ]);
 
-    picker.value = '25';
-    picker.dispatchEvent(new Event('change'));
-    await t.fixture.whenStable();
+    await t.click(t.pageSizeOptions()[1]);
 
     expect(t.host.pageSize()).toBe(25);
     expect(t.host.page()).toBe(0);
     expect(t.rows()).toHaveLength(25);
+    expect(t.pageSizePicker().textContent!.trim()).toBe('25 / page');
+    expect(t.pageSizeOptions()).toEqual([]);
   });
 
   it('offers a page size that is not one of the choices', async () => {
     const t = await mount((host) => host.pageSize.set(20));
-    const picker = t.el.querySelector<HTMLSelectElement>('.ngu-tbl-page-size')!;
+    expect(t.pageSizePicker().textContent!.trim()).toBe('20 / page');
 
-    expect([...picker.options].map((o) => o.value)).toEqual(['10', '20', '25', '50', '100']);
-    expect(picker.value).toBe('20');
+    await t.click(t.pageSizePicker());
+    const options = t.pageSizeOptions();
+    expect(options.map((o) => o.textContent!.trim())).toEqual([
+      '10 / page',
+      '20 / page',
+      '25 / page',
+      '50 / page',
+      '100 / page',
+    ]);
+    expect(options.map((o) => o.getAttribute('aria-selected'))).toEqual([
+      'false',
+      'true',
+      'false',
+      'false',
+      'false',
+    ]);
+  });
+
+  it('works the picker from the keyboard: open, arrows, Enter and Escape', async () => {
+    const t = await mount();
+    await t.click(t.pageButton('Page 2'));
+    const picker = t.pageSizePicker();
+    picker.focus();
+    const active = () =>
+      t.el.querySelector(`#${picker.getAttribute('aria-activedescendant')}`)?.textContent!.trim();
+
+    // Opens on the current size.
+    await t.key(picker, 'ArrowDown');
+    expect(picker.getAttribute('aria-expanded')).toBe('true');
+    expect(active()).toBe('10 / page');
+
+    await t.key(picker, 'ArrowDown');
+    expect(active()).toBe('25 / page');
+    await t.key(picker, 'Enter');
+
+    expect(t.host.pageSize()).toBe(25);
+    expect(t.host.page()).toBe(0);
+    expect(picker.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(picker);
+
+    // Escape closes the list without choosing, and the table does not see the key.
+    await t.key(picker, 'Enter');
+    await t.key(picker, 'ArrowDown');
+    expect(active()).toBe('50 / page');
+    const escape = await t.key(picker, 'Escape');
+
+    expect(escape.defaultPrevented).toBe(true);
+    expect(picker.getAttribute('aria-expanded')).toBe('false');
+    expect(t.host.pageSize()).toBe(25);
+    expect(document.activeElement).toBe(picker);
   });
 
   it('shows every row and no pager without pagination', async () => {

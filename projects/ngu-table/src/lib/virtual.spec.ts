@@ -174,6 +174,26 @@ describe('NguTable virtual rows in hand', () => {
     expect(t.rows().some((r) => r.textContent!.includes('much longer'))).toBe(false);
   });
 
+  it('measures the row height in CSS pixels under CSS zoom', async () => {
+    // What `html { zoom: 0.9 }` reports: a row 50 CSS pixels tall measures 45 viewport pixels.
+    Object.defineProperty(HTMLElement.prototype, 'currentCSSZoom', {
+      get: () => 0.9,
+      configurable: true,
+    });
+    const measure = vi
+      .spyOn(HTMLTableRowElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ height: 45 } as DOMRect);
+    try {
+      const t = await mountRows();
+      await t.fixture.whenStable();
+
+      expect(t.rows()[0].style.height).toBe('50px');
+    } finally {
+      measure.mockRestore();
+      delete (HTMLElement.prototype as { currentCSSZoom?: number }).currentCSSZoom;
+    }
+  });
+
   it('uses a given row height for the rows and the spaces', async () => {
     const t = await mountRows((host) => host.rowHeight.set(60));
 

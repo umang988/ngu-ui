@@ -952,12 +952,26 @@ export interface DraftStorage {
 
 /** Options for `draft` on `defineForm`: where unsent changes are saved, and how often. */
 export interface DraftOptions {
-  /** Storage key; include the record id when editing records, such as `'profile:42'`. */
-  key: string;
+  /**
+   * Storage key; include the record id when editing records, such as `'profile:42'`.
+   *
+   * A function is read reactively, for a key known only later, such as a record id from a
+   * route input or the signed-in user. While it returns `null` the form has no draft: storage
+   * is never read, written or removed. When it first returns a key, the draft is restored then
+   * (after `load`'s data, when the form has a loader). When it changes to another key, the old
+   * key's pending save is dropped and the form starts over with the new key; the stored draft
+   * is not moved.
+   */
+  key: string | (() => string | null);
   /** `'local'` (default), `'session'`, `nguIndexedDbDrafts()` or your own `DraftStorage`. */
   storage?: 'local' | 'session' | DraftStorage;
   /** Delay in ms after the last change before saving. Default 800. */
   debounce?: number;
+  /**
+   * `false` renders no "draft restored" notice in `<ngu-form>`, for an app that shows its own.
+   * `draft.restoredAt` still says when a draft was restored. Default `true`.
+   */
+  notice?: boolean;
 }
 
 /** Draft state of a form, from `defineForm({ draft })`. */
@@ -968,6 +982,17 @@ export interface FormDraft {
   readonly savedAt: Signal<Date | undefined>;
   /** Drops the draft and returns to the saved value (the initial or loaded value). */
   discard(): void;
+  /**
+   * Writes the pending save now instead of after the debounce, such as when a leave guard's
+   * "Keep as draft" is chosen. Does nothing when no save is pending.
+   */
+  flush(): void;
+  /**
+   * Drops the pending save and the stored draft, and keeps the current values, such as when
+   * the user leaves the page without keeping a draft. Clears `dirty` (and, as with every reset of
+   * a Signal Forms field, `touched`) and `restoredAt`, so leave guards see nothing unsaved.
+   */
+  forget(): void;
 }
 
 /** Undo history of a form, from `defineForm({ history: true })`. */

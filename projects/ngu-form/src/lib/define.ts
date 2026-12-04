@@ -104,6 +104,16 @@ export function defineForm<TModel extends object, TPayload = TModel>(
   const load = options.load;
   /** True once `load` delivered a value (or right away without `load`). */
   const loaded = signal(!load);
+  /** The `load` value the form was last reset to. */
+  const applied = signal<unknown>(undefined);
+  /** The loader's value now; `undefined` while it has none or is in error. */
+  const latest = () => {
+    try {
+      return load?.value();
+    } catch {
+      return undefined; // a resource in error state throws from value()
+    }
+  };
   const loadError = computed(() => {
     const error = load?.error?.();
     return error === undefined || error === null ? undefined : error;
@@ -128,6 +138,7 @@ export function defineForm<TModel extends object, TPayload = TModel>(
           resetTo(clone(value));
           history.clear();
           loaded.set(true);
+          applied.set(value);
         });
       }
     }, effectOptions);
@@ -150,8 +161,11 @@ export function defineForm<TModel extends object, TPayload = TModel>(
         root,
         model,
         changed: computed(() => root().dirty() && Object.keys(changes()).length > 0),
-        ready: computed(() => (loaded() || idle()) && !loading()),
+        // Loaded, and the loaded value already in the form: a draft key that changes with the
+        // record must not be restored onto the previous record.
+        ready: computed(() => !loading() && (idle() || (loaded() && latest() === applied()))),
         discard: () => def.reset(),
+        markClean: () => root().reset(),
         effectOptions,
         onDestroy: (fn) => destroyRef.onDestroy(fn),
       })
@@ -203,6 +217,7 @@ export function defineForm<TModel extends object, TPayload = TModel>(
 
   setInternals(def, {
     waiting,
+    draftNotice: options.draft?.notice !== false,
     saved() {
       root().reset();
       baseline.set(clone(untracked(model)));

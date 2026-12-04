@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.3 (unreleased): Focus, blur and row events
+## 0.1.3 (2026-12-04): Focus, blur and row events
 
 ### Added
 
@@ -15,6 +15,10 @@
 
 ### Fixed
 
+- Under CSS `zoom` (such as `html { zoom: 0.9 }`) the panel landed short of its field, more
+  so the further the field was from the top-left corner. The field's box and the viewport are
+  measured in viewport pixels but the panel is placed in its own CSS pixels; the placement now
+  converts one into the other, above and below the field.
 - With `multiple`, `(selectionChange)` left out rows chosen before the user arrived (a value
   from a form or a restored draft) when only `[options]` or a loaded page knew them. It now
   emits the whole selection.
