@@ -3142,7 +3142,7 @@
    "name": "NguForm",
    "kind": "component",
    "summary": "Renders a `FormDef` created with `defineForm`.\n\n```html\n<ngu-form [form]=\"signup\" [action]=\"register\" submitLabel=\"Create account\" (submitted)=\"done($event)\" />\n```",
-   "signature": "export declare class NguForm<TModel extends object, TPayload = TModel> {\n    readonly form: import(\"@angular/core\").InputSignal<FormDef<TModel, TPayload>>;\n    readonly submitLabel: import(\"@angular/core\").InputSignal<string | undefined>;\n    readonly errorsOn: import(\"@angular/core\").InputSignal<ErrorDisplay>;\n    readonly action: import(\"@angular/core\").InputSignal<SubmitAction<TModel, TPayload> | undefined>;\n    readonly failureText: import(\"@angular/core\").InputSignal<string | undefined>;\n    readonly focusOnInvalid: import(\"@angular/core\").InputSignal<boolean>;\n    readonly invalidAnnouncement: import(\"@angular/core\").InputSignal<((count: number) => string) | undefined>;\n    readonly errorSummary: import(\"@angular/core\").InputSignalWithTransform<boolean, unknown>;\n    readonly warnOnUnload: import(\"@angular/core\").InputSignal<boolean>;\n    readonly theme: import(\"@angular/core\").InputSignal<NguTheme | undefined>;\n    readonly density: import(\"@angular/core\").InputSignal<NguDensity | undefined>;\n    readonly size: import(\"@angular/core\").InputSignal<NguSize | undefined>;\n    readonly classes: import(\"@angular/core\").InputSignal<NguClassMap | undefined>;\n    readonly submitted: import(\"@angular/core\").OutputEmitterRef<TPayload>;\n    readonly invalidSubmit: import(\"@angular/core\").OutputEmitterRef<void>;\n    readonly look: import(\"@angular/core\").Signal<NguLook>;\n    constructor();\n}",
+   "signature": "export declare class NguForm<TModel extends object, TPayload = TModel> {\n    readonly form: import(\"@angular/core\").InputSignal<FormDef<TModel, TPayload>>;\n    readonly submitLabel: import(\"@angular/core\").InputSignal<string | undefined>;\n    readonly formId: import(\"@angular/core\").InputSignal<string | undefined>;\n    readonly errorsOn: import(\"@angular/core\").InputSignal<ErrorDisplay>;\n    readonly action: import(\"@angular/core\").InputSignal<SubmitAction<TModel, TPayload> | undefined>;\n    readonly failureText: import(\"@angular/core\").InputSignal<string | undefined>;\n    readonly focusOnInvalid: import(\"@angular/core\").InputSignal<boolean>;\n    readonly invalidAnnouncement: import(\"@angular/core\").InputSignal<((count: number) => string) | undefined>;\n    readonly errorSummary: import(\"@angular/core\").InputSignalWithTransform<boolean, unknown>;\n    readonly warnOnUnload: import(\"@angular/core\").InputSignal<boolean>;\n    readonly theme: import(\"@angular/core\").InputSignal<NguTheme | undefined>;\n    readonly density: import(\"@angular/core\").InputSignal<NguDensity | undefined>;\n    readonly size: import(\"@angular/core\").InputSignal<NguSize | undefined>;\n    readonly classes: import(\"@angular/core\").InputSignal<NguClassMap | undefined>;\n    readonly submitted: import(\"@angular/core\").OutputEmitterRef<TPayload>;\n    readonly invalidSubmit: import(\"@angular/core\").OutputEmitterRef<void>;\n    readonly look: import(\"@angular/core\").Signal<NguLook>;\n    constructor();\n}",
    "selector": "ngu-form",
    "inputs": {
     "form": {
@@ -3151,6 +3151,10 @@
     },
     "submitLabel": {
      "alias": "submitLabel",
+     "required": false
+    },
+    "formId": {
+     "alias": "formId",
      "required": false
     },
     "errorsOn": {
@@ -3211,6 +3215,12 @@
      "kind": "input",
      "type": "string | undefined",
      "description": "Renders a submit button with this label when set."
+    },
+    {
+     "name": "formId",
+     "kind": "input",
+     "type": "string | undefined",
+     "description": "The `id` of the inner `<form>`, so a submit button elsewhere on the page can submit it with\nthe HTML `form` attribute: `<button type=\"submit\" form=\"project-form\">`. That button goes\nthrough the same submit as the built-in one: checks, `action`, `(submitted)` and the draft.\nBind its busy state to the form's `submitting()`."
     },
     {
      "name": "errorsOn",

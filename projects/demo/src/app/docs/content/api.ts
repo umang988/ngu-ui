@@ -272,6 +272,12 @@ export const PAGES: Record<string, DocPage> = {
             ['`form`', '`FormDef`', '', 'Required. The form to render.'],
             ['`submitLabel`', '`string`', '', 'Shows a submit button with this text.'],
             [
+              '`formId`',
+              '`string`',
+              '',
+              'The inner `<form>` id, for a submit button outside it. See [Submitting](/submitting#outside).',
+            ],
+            [
               '`action`',
               '`SubmitAction<T>`',
               '',
@@ -344,6 +350,21 @@ export const PAGES: Record<string, DocPage> = {
               'Replaces the whole field. See [Overrides](/overrides).',
             ],
             ['`ng-template nguControl="path"`', 'Replaces only the control.'],
+          ],
+        },
+      },
+      {
+        id: 'content',
+        title: 'Content',
+        table: {
+          caption: 'Projected content',
+          columns: ['Selector', 'Where it goes'],
+          rows: [
+            ['Any element', 'After the fields, before the form-level error and the actions row.'],
+            [
+              '`[nguActions]`',
+              'In the actions row after submit, or between Back and Next in a wizard. See [Submitting](/submitting#more-buttons).',
+            ],
           ],
         },
       },

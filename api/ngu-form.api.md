@@ -687,6 +687,7 @@ export type NguFieldTypes = Readonly<Record<string, Type<unknown> | NguFieldType
 export declare class NguForm<TModel extends object, TPayload = TModel> {
     readonly form: import("@angular/core").InputSignal<FormDef<TModel, TPayload>>;
     readonly submitLabel: import("@angular/core").InputSignal<string | undefined>;
+    readonly formId: import("@angular/core").InputSignal<string | undefined>;
     readonly errorsOn: import("@angular/core").InputSignal<ErrorDisplay>;
     readonly action: import("@angular/core").InputSignal<SubmitAction<TModel, TPayload> | undefined>;
     readonly failureText: import("@angular/core").InputSignal<string | undefined>;

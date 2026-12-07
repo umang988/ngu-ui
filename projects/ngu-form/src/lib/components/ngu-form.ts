@@ -18,7 +18,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { Location } from '@angular/common';
+import { Location, NgTemplateOutlet } from '@angular/common';
 import { submit, type Field } from '@angular/forms/signals';
 import { DEFAULT_BREAKPOINTS, NGU_FORM_CONFIG } from '../config';
 import { closest, fieldPaths, isDevMode, matchesField, nguWarn } from '../diagnostics';
@@ -78,7 +78,7 @@ function focusProblem(el: HTMLElement | null | undefined): void {
  */
 @Component({
   selector: 'ngu-form',
-  imports: [NguGroup, NguWizard],
+  imports: [NguGroup, NguWizard, NgTemplateOutlet],
   providers: [NguFormContext, { provide: NGU_LOOK, useFactory: () => inject(NguForm).look }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -93,6 +93,7 @@ function focusProblem(el: HTMLElement | null | undefined): void {
   template: `
     @let d = form();
     <form
+      [attr.id]="formId() || null"
       [class]="look().classes.form"
       novalidate
       (submit)="onSubmit($event)"
@@ -138,6 +139,7 @@ function focusProblem(el: HTMLElement | null | undefined): void {
           @if (!s.first()) {
             <button type="button" class="ngu-back" [class]="look().classes.button" (click)="back()">{{ i18n.message('back') }}</button>
           }
+          <ng-container [ngTemplateOutlet]="extraActions" />
           @if (!s.last()) {
             <button type="button" class="ngu-next" [class]="look().classes.submit" [attr.aria-disabled]="advancing() || null" (click)="next()">
               {{ s.returning() ? i18n.message('backToReview') : i18n.message('next') }}
@@ -154,8 +156,11 @@ function focusProblem(el: HTMLElement | null | undefined): void {
           <button type="submit" class="ngu-submit" [class]="look().classes.submit" [attr.aria-disabled]="blocked() || null">
             {{ i18n.text(submitLabel()) }}
           </button>
+          <ng-container [ngTemplateOutlet]="extraActions" />
         </div>
       }
+      <!-- One slot for both rows: a second ng-content with the same selector would stay empty. -->
+      <ng-template #extraActions><ng-content select="[nguActions]" /></ng-template>
       <div class="ngu-sr-only" aria-live="polite" aria-atomic="true">{{ announcement() }}</div>
       <div class="ngu-sr-only" role="status">{{ loading() ? i18n.message('loading') : '' }}</div>
     </form>
@@ -199,10 +204,9 @@ function focusProblem(el: HTMLElement | null | undefined): void {
     }
     :host(:where(:not(.ngu-unstyled))) .ngu-actions {
       display: flex;
-      justify-content: var(--ngu-actions-justify, flex-start);
-    }
-    :host(:where(:not(.ngu-unstyled))) .ngu-actions--steps {
+      flex-wrap: wrap;
       gap: 0.75rem;
+      justify-content: var(--ngu-actions-justify, flex-start);
     }
     :host(:where(:not(.ngu-unstyled))) .ngu-actions--steps > :last-child {
       margin-inline-start: auto;
@@ -335,6 +339,13 @@ export class NguForm<TModel extends object, TPayload = TModel> {
   readonly form = input.required<FormDef<TModel, TPayload>>();
   /** Renders a submit button with this label when set. */
   readonly submitLabel = input<string>();
+  /**
+   * The `id` of the inner `<form>`, so a submit button elsewhere on the page can submit it with
+   * the HTML `form` attribute: `<button type="submit" form="project-form">`. That button goes
+   * through the same submit as the built-in one: checks, `action`, `(submitted)` and the draft.
+   * Bind its busy state to the form's `submitting()`.
+   */
+  readonly formId = input<string>();
   /** When fields show their validation messages. Defaults to `dirty`. */
   readonly errorsOn = input<ErrorDisplay>('dirty');
   /**
@@ -811,13 +822,36 @@ export class NguForm<TModel extends object, TPayload = TModel> {
     // A pending async check is not "invalid", so Angular would submit right away.
     // Wait for every check to settle, then require the form to be valid.
     internals.waiting.set(true);
+    let run: Promise<boolean>;
     try {
       await this.settled(def);
+      // Started before `waiting` clears, so `def.submitting()` stays true from the click to the
+      // end of the action (Angular marks the tree submitting as the action starts).
+      run = this.run(def);
     } finally {
       internals.waiting.set(false);
     }
+    const ok = await run;
+    if (ok) {
+      // Saved: later edits follow errorsOn again instead of showing errors at once.
+      this.submitAttempted.set(false);
+    } else {
+      this.invalidSubmit.emit();
+      this.summaryOpen.set(this.errorSummary());
+      // A wizard returns to the first step with problems; tabs, panels and rows open theirs.
+      const bad = this.steps()?.firstInvalid();
+      if (bad) {
+        this.steps()!.goTo(bad);
+      }
+      this.refusals.update((n) => n + 1);
+      this.afterRefusedSubmit();
+    }
+  }
 
-    const ok = await submit(def.tree, {
+  /** Submits through Signal Forms: the action runs only when every check passes. */
+  private run(def: FormDef<TModel, TPayload>): Promise<boolean> {
+    const internals = internalsOf(def);
+    return submit(def.tree, {
       ignoreValidators: 'none',
       action: async () => {
         const action = this.action();
@@ -843,20 +877,6 @@ export class NguForm<TModel extends object, TPayload = TModel> {
         return undefined;
       },
     });
-    if (ok) {
-      // Saved: later edits follow errorsOn again instead of showing errors at once.
-      this.submitAttempted.set(false);
-    } else {
-      this.invalidSubmit.emit();
-      this.summaryOpen.set(this.errorSummary());
-      // A wizard returns to the first step with problems; tabs, panels and rows open theirs.
-      const bad = this.steps()?.firstInvalid();
-      if (bad) {
-        this.steps()!.goTo(bad);
-      }
-      this.refusals.update((n) => n + 1);
-      this.afterRefusedSubmit();
-    }
   }
 
   /**

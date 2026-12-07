@@ -675,7 +675,7 @@ register: SubmitAction<Signup> = async (value) => {
 ```
 
 - **`action`** runs only for a valid form, after pending async checks settle. While it runs
-  the submit button is disabled and the form is `aria-busy`. It receives the payload: the
+  the submit button is `aria-disabled`, the form is `aria-busy` and `def.submitting()` is true. It receives the payload: the
   model, unless `omitHidden` or `mapValue` is set.
 - **Return nothing on success.** `(submitted)` then emits the payload, and the form counts as
   saved: it is no longer dirty and `changes()` starts again from the submitted value.
@@ -688,6 +688,13 @@ register: SubmitAction<Signup> = async (value) => {
   form-level message and logs a warning in dev mode.
 - **A thrown error** is passed to Angular's `ErrorHandler` and shows `failureText`.
 - **`(invalidSubmit)`** emits when a submit is refused, by validation or by the action.
+- **A submit button outside the form**, such as Save in a sticky header: `formId="project-form"`
+  sets the inner `<form>`'s id, so `<button type="submit" form="project-form">` submits it
+  through the same checks, action, `(submitted)` and draft handling. `def.submitting()` stays
+  true from the click to the end of the action: bind `[attr.aria-disabled]` to it.
+- **More buttons next to submit**: an element marked `nguActions` inside `<ngu-form>` goes into
+  the actions row, after the submit button (between Back and Next in a wizard):
+  `<button nguActions type="button" (click)="cancel()">Cancel</button>`.
 - **`def.reset()`** restores the initial value, or `def.reset(value)` a new one. It clears
   touched, dirty, server errors and the submitted state, so no messages remain.
 - **`def.patch(partial)`** deep-merges values, for example data loaded from an API.

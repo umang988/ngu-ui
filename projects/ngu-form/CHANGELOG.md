@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.7.1 (2026-12-07): Submit from outside the form
+
+### Added
+
+- **`formId`** on `<ngu-form>` sets the `id` of the `<form>` it renders, so a button elsewhere
+  on the page, such as Save in a sticky header, submits it with the HTML `form` attribute:
+  `<button type="submit" form="project-form">`. It goes through the same submit as the
+  built-in button: async checks, validation and focus on the first problem, `[action]`,
+  `(submitted)`, the saved state and the stored draft's removal.
+- **`[nguActions]`**: content marked `nguActions` goes into the actions row, after the submit
+  button, or between Back and Next in a wizard, for a Cancel button next to Save. The row is
+  there when the form has `submitLabel` or steps.
+- A docs page section, [A submit button outside the form](https://ngu-form.netlify.app/submitting#outside),
+  and [Buttons next to submit](https://ngu-form.netlify.app/submitting#more-buttons).
+
+### Changed
+
+- `def.submitting()` stays true from the submit, through pending async checks, to the end of
+  the action, with no gap between the two, so an outside button can bind
+  `[attr.aria-disabled]` to it. Tests now cover this.
+- The actions row has a `0.75rem` gap and wraps, as the wizard's row already did.
+
 ## 0.7.0 (2026-12-04): Drafts in your own store
 
 ### Added

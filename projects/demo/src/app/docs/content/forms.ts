@@ -595,7 +595,7 @@ edit(record: Profile) {
   submitting: {
     title: 'Submitting',
     description:
-      'Send the form with an action, show server errors on their fields, reset or patch it, and shape what gets sent.',
+      'Send the form with an action, show server errors on their fields, reset or patch it, shape what gets sent, and submit it from a button outside the form.',
     sections: [
       {
         id: 'action',
@@ -632,6 +632,32 @@ edit(record: Profile) {
           src: 'submitting/payload.ts',
           load: () => import('../demos/submitting/payload').then((m) => m.PayloadDemo),
           value: false,
+        },
+      },
+      {
+        id: 'outside',
+        title: 'A submit button outside the form',
+        text: [
+          '`formId` sets the `id` of the `<form>` inside `<ngu-form>`, so a button anywhere on the page, such as Save in a sticky header, submits it with the HTML `form` attribute. It goes through the same submit as the built-in button: async checks, validation, `[action]`, `(submitted)` and the draft.',
+          '`form.submitting()` is true from the click, through pending async checks, to the end of the action. Bind the button to it with `aria-disabled`, not `disabled`, which drops keyboard focus; a click while busy is ignored.',
+        ],
+        demo: {
+          src: 'submitting/outside.ts',
+          load: () => import('../demos/submitting/outside').then((m) => m.OutsideDemo),
+        },
+        after: [
+          'Leave `submitLabel` unset when the outside button is the only one. In a wizard the outside button acts like Enter: Next until the last step.',
+        ],
+      },
+      {
+        id: 'more-buttons',
+        title: 'Buttons next to submit',
+        text: [
+          'Content marked `nguActions` goes into the actions row, after the submit button, or between Back and Next in a wizard. The row is there when the form has `submitLabel` or steps. Give a Cancel button `type="button"`, or it submits the form, and your own styles: ngu-form styles only its own buttons.',
+        ],
+        demo: {
+          src: 'submitting/actions.ts',
+          load: () => import('../demos/submitting/actions').then((m) => m.ActionsDemo),
         },
       },
     ],
